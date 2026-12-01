@@ -8,6 +8,7 @@ use CineBook\Core\Auth;
 use CineBook\Core\Csrf;
 use CineBook\Models\PasswordReset;
 use CineBook\Models\User;
+use CineBook\Support\Env;
 use CineBook\Support\Response;
 use CineBook\Support\Validator;
 
@@ -141,7 +142,7 @@ final class AuthController
         }
 
         $user = User::findByContact($v->value('contact'));
-        $demo = filter_var($_ENV['APP_DEMO_RESET'] ?? 'true', FILTER_VALIDATE_BOOLEAN);
+        $demo = Env::bool('APP_DEMO_RESET', true);
         $payload = [
             'delivery' => 'demo',
             'expires_in_minutes' => PasswordReset::TTL_MINUTES,

@@ -1,5 +1,6 @@
 <?php
 
+use CineBook\Support\Env;
 use Dotenv\Dotenv;
 
 class Database
@@ -16,13 +17,14 @@ class Database
      
         $rootPath = dirname(__DIR__, 2);
 
-        Dotenv::createImmutable($rootPath)->load();
+        // Local: nạp .env nếu có. Trên Render không có .env — biến do container cấp.
+        // safeLoad() để không ném lỗi khi thiếu file.
+        Dotenv::createImmutable($rootPath)->safeLoad();
 
-
-        $server = $_ENV['DB_SERVER'] ?? '';
-        $database = $_ENV['DB_DATABASE'] ?? '';
-        $username = $_ENV['DB_USERNAME'] ?? '';
-        $password = $_ENV['DB_PASSWORD'] ?? '';
+        $server = Env::get('DB_SERVER', '') ?? '';
+        $database = Env::get('DB_DATABASE', '') ?? '';
+        $username = Env::get('DB_USERNAME', '') ?? '';
+        $password = Env::get('DB_PASSWORD', '') ?? '';
 
         // Validate configuration
         if (
@@ -36,7 +38,10 @@ class Database
         }
 
      
-        $dsn = "sqlsrv:Server=$server;Database=$database;Encrypt=yes;TrustServerCertificate=yes";
+        $encrypt = Env::bool('DB_ENCRYPT', true) ? 'yes' : 'no';
+        $trustCert = Env::bool('DB_TRUST_SERVER_CERTIFICATE', true) ? 'yes' : 'no';
+
+        $dsn = "sqlsrv:Server=$server;Database=$database;Encrypt=$encrypt;TrustServerCertificate=$trustCert;LoginTimeout=30";
 
    
         self::$connection = new PDO(

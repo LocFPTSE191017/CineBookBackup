@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CineBook\Core;
 
 use CineBook\Models\User;
+use CineBook\Support\Env;
 use DateTimeImmutable;
 
 final class Auth
@@ -76,12 +77,9 @@ final class Auth
         if ($userId !== null) {
             User::clearRememberToken($userId);
         }
-        setcookie(self::REMEMBER_COOKIE, '', [
+        setcookie(self::REMEMBER_COOKIE, '', Env::cookieOptions([
             'expires' => time() - 3600,
-            'path' => '/',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        ]));
     }
 
     private static function clearSession(): void
@@ -96,12 +94,9 @@ final class Auth
         $plain = bin2hex(random_bytes(32));
         $expires = new DateTimeImmutable('+' . self::REMEMBER_DAYS . ' days');
         User::setRememberToken($userId, hash('sha256', $plain), $expires);
-        setcookie(self::REMEMBER_COOKIE, $userId . ':' . $plain, [
+        setcookie(self::REMEMBER_COOKIE, $userId . ':' . $plain, Env::cookieOptions([
             'expires' => $expires->getTimestamp(),
-            'path' => '/',
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        ]));
     }
 
     /** @return array<string, mixed>|null */

@@ -1,0 +1,8 @@
+# Bí mật — không commit lên GitHub
+.env
+.env.*
+!.env.example
+
+# Session của môi trường dev
+storage/sessions/*
+!storage/sessions/.gitkeep

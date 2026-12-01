@@ -1,0 +1,20 @@
+# Không đưa bí mật / file local vào image
+.env
+.env.*
+!.env.example
+
+# Dependency được cài trong stage composer
+vendor/
+
+# Session và file rác của môi trường dev
+storage/sessions/*
+!storage/sessions/.gitkeep
+test-sql.php
+*.log
+
+.git
+.gitignore
+.idea
+.vscode
+.DS_Store
+Thumbs.db

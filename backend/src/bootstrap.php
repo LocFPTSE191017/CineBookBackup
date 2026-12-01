@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use CineBook\Support\Env;
+
 /**
  * Bootstrap cho toàn bộ backend CineBook.
  * - Nạp autoloader PSR-4 (không cần chạy composer dump-autoload)
@@ -33,12 +35,9 @@ if (session_status() === PHP_SESSION_NONE) {
     ini_set('session.save_path', $sessionDir);
 
     session_name('CINEBOOKSID');
-    session_set_cookie_params([
-        'lifetime' => 0,
-        'path' => '/',
-        'httponly' => true,
-        'samesite' => 'Lax',
-    ]);
+    // Secure/SameSite lấy từ ENV: localhost giữ Lax, khi Frontend khác site
+    // (React trên Render Static Site) đặt SESSION_COOKIE_SAMESITE=None + Secure.
+    session_set_cookie_params(Env::cookieOptions(['lifetime' => 0]));
     ini_set('session.use_strict_mode', '1');
     session_start();
 }

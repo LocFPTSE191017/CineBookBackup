@@ -15,6 +15,7 @@ use CineBook\Controllers\NotificationController;
 use CineBook\Controllers\ReviewController;
 use CineBook\Core\Auth;
 use CineBook\Core\Csrf;
+use CineBook\Support\Env;
 use CineBook\Support\Response;
 
 set_exception_handler(static function (Throwable $e): void {
@@ -23,8 +24,13 @@ set_exception_handler(static function (Throwable $e): void {
 });
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-$allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
-if (in_array($origin, $allowedOrigins, true)) {
+// CORS_ALLOWED_ORIGINS: danh sách origin Frontend, cách nhau dấu phẩy.
+// Mặc định giữ nguyên 2 origin dev khi biến chưa được khai báo.
+$allowedOrigins = Env::list('CORS_ALLOWED_ORIGINS');
+if ($allowedOrigins === []) {
+    $allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+}
+if ($origin !== '' && in_array($origin, $allowedOrigins, true)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
     header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token, X-Requested-With');
