@@ -74,7 +74,7 @@ final class Promotion
     {
         return db()->query(
             "SELECT code, description, image FROM promotions
-             WHERE is_active = 1 AND (ends_at IS NULL OR ends_at > SYSUTCDATETIME())
+             WHERE is_active = 1 AND (ends_at IS NULL OR ends_at > NOW())
              ORDER BY code"
         )->fetchAll(PDO::FETCH_ASSOC);
     }

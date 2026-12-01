@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# CineBook API — PHP 8.3 + Apache + Microsoft ODBC Driver 18 + sqlsrv/pdo_sqlsrv
+# CineBook API — PHP 8.3 + Apache + pdo_mysql
 # Dùng cho Render > Web Service > Runtime: Docker.
 #
 # Build context = thư mục backend (Render "Root Directory" = CineBookProject/backend,
@@ -30,31 +30,9 @@ FROM php:8.3-apache-bookworm
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public \
     PHP_INI_DIR=/usr/local/etc/php
 
-# --- Microsoft ODBC Driver 18 + driver PHP cho SQL Server -------------------
-# sqlsrv/pdo_sqlsrv 5.13.3 là bản PECL hỗ trợ PHP 8.3 (5.14+ đã bỏ PHP 8.3).
+# --- Driver MySQL (mysqlnd có sẵn trong image chính thức) -------------------
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        apt-transport-https \
-        ca-certificates \
-        curl \
-        gnupg \
-        unzip \
-        unixodbc-dev \
-        libgssapi-krb5-2 \
-        g++ \
-        make; \
-    curl -fsSL https://packages.microsoft.com/keys/microsoft.asc \
-        | gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg; \
-    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/debian/12/prod bookworm main" \
-        > /etc/apt/sources.list.d/mssql-release.list; \
-    apt-get update; \
-    ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18; \
-    pecl install sqlsrv-5.13.3; \
-    pecl install pdo_sqlsrv-5.13.3; \
-    docker-php-ext-enable sqlsrv pdo_sqlsrv; \
-    apt-get purge -y --auto-remove g++ make; \
-    rm -rf /var/lib/apt/lists/* /tmp/pear
+    docker-php-ext-install -j"$(nproc)" pdo_mysql
 
 # mbstring có sẵn trong image chính thức; chỉ cài nếu thiếu.
 RUN php -m | grep -qi '^mbstring$' || docker-php-ext-install -j"$(nproc)" mbstring

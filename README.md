@@ -6,9 +6,9 @@
 
 | Thành phần | Công nghệ | Thư mục |
 | --- | --- | --- |
-| API | PHP 8.5, PDO `sqlsrv`, session + CSRF | `backend/` |
+| API | PHP 8.5, PDO `mysql`, session + CSRF | `backend/` |
 | Giao diện | React 19 + Vite (proxy `/api` → PHP) | `frontend/` |
-| Cơ sở dữ liệu | SQL Server 2019, database `CineBookDB` | `backend/database/` |
+| Cơ sở dữ liệu | MySQL 8 (cloud Railway), charset `utf8mb4` | `backend/database/` |
 
 ## Chạy dự án
 
@@ -29,7 +29,9 @@ npm install
 npm run dev        # http://127.0.0.1:5173
 ```
 
-Thông tin kết nối nằm trong `backend/.env` (`DB_SERVER`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
+Thông tin kết nối nằm trong `backend/.env` (`DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_CHARSET`).
+
+Script SQL Server cũ được lưu tại `backend/database/sqlserver/` (không còn dùng); migration đang chạy là `backend/database/001_schema.sql` (MySQL).
 
 ## Tài khoản demo
 

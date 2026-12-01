@@ -14,13 +14,13 @@ final class User
     public const STATUS_ACTIVE = 'ACTIVE';
     public const STATUS_INACTIVE = 'INACTIVE';
 
-    private const COLUMNS = 'id, name, email, phone, [role], [status], created_at, updated_at,
+    private const COLUMNS = 'id, name, email, phone, `role`, `status`, created_at, updated_at,
         remember_token, remember_token_expires_at, last_login_at, comment_banned';
 
     /** @return array<string, mixed>|null */
     public static function findById(int $id): ?array
     {
-        $stmt = db()->prepare('SELECT ' . self::COLUMNS . ', [password] FROM users WHERE id = ?');
+        $stmt = db()->prepare('SELECT ' . self::COLUMNS . ', `password` FROM users WHERE id = ?');
         $stmt->execute([$id]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -28,7 +28,7 @@ final class User
     /** @return array<string, mixed>|null */
     public static function findByEmail(string $email): ?array
     {
-        $stmt = db()->prepare('SELECT ' . self::COLUMNS . ', [password] FROM users WHERE email = ?');
+        $stmt = db()->prepare('SELECT ' . self::COLUMNS . ', `password` FROM users WHERE email = ?');
         $stmt->execute([mb_strtolower(trim($email))]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
@@ -41,7 +41,7 @@ final class User
         $digits = preg_replace('/\D+/', '', $contact) ?? '';
 
         $stmt = db()->prepare(
-            'SELECT ' . self::COLUMNS . ', [password] FROM users WHERE email = ? OR (? <> \'\' AND phone = ?)'
+            'SELECT ' . self::COLUMNS . ', `password` FROM users WHERE email = ? OR (? <> \'\' AND phone = ?)'
         );
         $stmt->execute([mb_strtolower($contact), $digits, $digits]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
@@ -70,7 +70,7 @@ final class User
         string $status = self::STATUS_ACTIVE
     ): array {
         $stmt = db()->prepare(
-            'INSERT INTO users ([name], email, [password], phone, [role], [status])
+            'INSERT INTO users (`name`, email, `password`, phone, `role`, `status`)
              VALUES (?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
@@ -92,13 +92,13 @@ final class User
 
     public static function updatePassword(int $id, string $plainPassword): void
     {
-        $stmt = db()->prepare('UPDATE users SET [password] = ?, updated_at = SYSUTCDATETIME() WHERE id = ?');
+        $stmt = db()->prepare('UPDATE users SET `password` = ?, updated_at = NOW() WHERE id = ?');
         $stmt->execute([password_hash($plainPassword, PASSWORD_BCRYPT), $id]);
     }
 
     public static function updateProfile(int $id, string $name, ?string $phone): void
     {
-        $stmt = db()->prepare('UPDATE users SET [name] = ?, phone = ?, updated_at = SYSUTCDATETIME() WHERE id = ?');
+        $stmt = db()->prepare('UPDATE users SET `name` = ?, phone = ?, updated_at = NOW() WHERE id = ?');
         $stmt->execute([
             trim($name),
             $phone !== null && trim($phone) !== '' ? preg_replace('/\D+/', '', $phone) : null,
@@ -111,17 +111,17 @@ final class User
         $sets = [];
         $params = [];
         if ($role !== null) {
-            $sets[] = '[role] = ?';
+            $sets[] = '`role` = ?';
             $params[] = strtoupper($role);
         }
         if ($status !== null) {
-            $sets[] = '[status] = ?';
+            $sets[] = '`status` = ?';
             $params[] = strtoupper($status);
         }
         if ($sets === []) {
             return;
         }
-        $sets[] = 'updated_at = SYSUTCDATETIME()';
+        $sets[] = 'updated_at = NOW()';
         $params[] = $id;
         $stmt = db()->prepare('UPDATE users SET ' . implode(', ', $sets) . ' WHERE id = ?');
         $stmt->execute($params);
@@ -136,13 +136,13 @@ final class User
 
     public static function setCommentBanned(int $id, bool $banned): void
     {
-        db()->prepare('UPDATE users SET comment_banned = ?, updated_at = SYSUTCDATETIME() WHERE id = ?')
+        db()->prepare('UPDATE users SET comment_banned = ?, updated_at = NOW() WHERE id = ?')
             ->execute([$banned ? 1 : 0, $id]);
     }
 
     public static function touchLogin(int $id): void
     {
-        $stmt = db()->prepare('UPDATE users SET last_login_at = SYSUTCDATETIME() WHERE id = ?');
+        $stmt = db()->prepare('UPDATE users SET last_login_at = NOW() WHERE id = ?');
         $stmt->execute([$id]);
     }
 
@@ -169,22 +169,22 @@ final class User
         $params = [];
 
         if ($keyword !== '') {
-            $where[] = '([name] LIKE ? OR email LIKE ? OR phone LIKE ?)';
+            $where[] = '(`name` LIKE ? OR email LIKE ? OR phone LIKE ?)';
             $like = '%' . $keyword . '%';
             array_push($params, $like, $like, $like);
         }
         if ($role !== '') {
-            $where[] = '[role] = ?';
+            $where[] = '`role` = ?';
             $params[] = strtoupper($role);
         }
         if ($status !== '') {
-            $where[] = '[status] = ?';
+            $where[] = '`status` = ?';
             $params[] = strtoupper($status);
         }
 
         $sql = 'SELECT ' . self::COLUMNS . ' FROM users'
             . ($where !== [] ? ' WHERE ' . implode(' AND ', $where) : '')
-            . ' ORDER BY CASE WHEN [role] = \'ADMIN\' THEN 0 ELSE 1 END, id DESC';
+            . ' ORDER BY CASE WHEN `role` = \'ADMIN\' THEN 0 ELSE 1 END, id DESC';
 
         $stmt = db()->prepare($sql);
         $stmt->execute($params);
@@ -197,10 +197,10 @@ final class User
         $row = db()->query(
             "SELECT
                 COUNT(*) AS total,
-                SUM(CASE WHEN [role] = 'ADMIN' THEN 1 ELSE 0 END) AS admins,
-                SUM(CASE WHEN [role] = 'USER' THEN 1 ELSE 0 END) AS users,
-                SUM(CASE WHEN [status] = 'INACTIVE' THEN 1 ELSE 0 END) AS inactive,
-                SUM(CASE WHEN created_at >= DATEADD(month, DATEDIFF(month, 0, GETDATE()), 0) THEN 1 ELSE 0 END) AS new_this_month
+                SUM(CASE WHEN `role` = 'ADMIN' THEN 1 ELSE 0 END) AS admins,
+                SUM(CASE WHEN `role` = 'USER' THEN 1 ELSE 0 END) AS users,
+                SUM(CASE WHEN `status` = 'INACTIVE' THEN 1 ELSE 0 END) AS inactive,
+                SUM(CASE WHEN created_at >= DATE_FORMAT(NOW(), '%Y-%m-01 00:00:00') THEN 1 ELSE 0 END) AS new_this_month
              FROM users"
         )->fetch(PDO::FETCH_ASSOC);
 

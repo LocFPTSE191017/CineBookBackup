@@ -17,18 +17,20 @@ final class PasswordReset
         $email = mb_strtolower(trim($email));
 
         $stmt = db()->prepare(
-            'UPDATE password_resets SET used_at = SYSUTCDATETIME()
+            'UPDATE password_resets SET used_at = NOW()
              WHERE email = ? AND used_at IS NULL'
         );
         $stmt->execute([$email]);
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
+        $expiresAt = (new \DateTimeImmutable('+' . self::TTL_MINUTES . ' minutes'))->format('Y-m-d H:i:s');
+
         $stmt = db()->prepare(
             'INSERT INTO password_resets (email, code_hash, attempts, expires_at)
-             VALUES (?, ?, 0, DATEADD(minute, CAST(? AS int), SYSUTCDATETIME()))'
+             VALUES (?, ?, 0, ?)'
         );
-        $stmt->execute([$email, password_hash($code, PASSWORD_BCRYPT), self::TTL_MINUTES]);
+        $stmt->execute([$email, password_hash($code, PASSWORD_BCRYPT), $expiresAt]);
 
         return $code;
     }
@@ -42,9 +44,9 @@ final class PasswordReset
         $email = mb_strtolower(trim($email));
 
         $stmt = db()->prepare(
-            'SELECT TOP 1 id, code_hash, attempts FROM password_resets
-             WHERE email = ? AND used_at IS NULL AND expires_at > SYSUTCDATETIME()
-             ORDER BY id DESC'
+            'SELECT id, code_hash, attempts FROM password_resets
+             WHERE email = ? AND used_at IS NULL AND expires_at > NOW()
+             ORDER BY id DESC LIMIT 1'
         );
         $stmt->execute([$email]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -68,7 +70,7 @@ final class PasswordReset
 
     public static function consume(int $id): void
     {
-        $stmt = db()->prepare('UPDATE password_resets SET used_at = SYSUTCDATETIME() WHERE id = ?');
+        $stmt = db()->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?');
         $stmt->execute([$id]);
     }
 
@@ -76,7 +78,7 @@ final class PasswordReset
     {
         $stmt = db()->prepare(
             'SELECT COUNT(*) FROM password_resets
-             WHERE email = ? AND created_at > DATEADD(minute, -5, SYSUTCDATETIME())'
+             WHERE email = ? AND created_at > DATE_SUB(NOW(), INTERVAL 5 MINUTE)'
         );
         $stmt->execute([mb_strtolower(trim($email))]);
         return (int) $stmt->fetchColumn();

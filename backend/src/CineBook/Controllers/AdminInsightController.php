@@ -22,7 +22,7 @@ final class AdminInsightController
     private static function revenueBetween(string $from, string $to): int
     {
         return (int) self::scalar(
-            "SELECT ISNULL(SUM(total_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
+            "SELECT IFNULL(SUM(total_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
             [$from, $to]
         );
     }
@@ -31,9 +31,9 @@ final class AdminInsightController
     {
         $start = new DateTimeImmutable('today -' . ($days - 1) . ' days');
         $stmt = db()->prepare(
-            "SELECT CONVERT(date, paid_at) AS d, SUM(total_amount) AS revenue, COUNT(*) AS bookings
+            "SELECT DATE(paid_at) AS d, SUM(total_amount) AS revenue, COUNT(*) AS bookings
              FROM bookings WHERE status = 'paid' AND paid_at >= ?
-             GROUP BY CONVERT(date, paid_at) ORDER BY d"
+             GROUP BY DATE(paid_at) ORDER BY d"
         );
         $stmt->execute([$start->format('Y-m-d') . ' 00:00:00']);
         $map = [];
@@ -151,7 +151,7 @@ final class AdminInsightController
         $to = (new DateTimeImmutable('tomorrow'))->format('Y-m-d') . ' 00:00:00';
 
         $revenue = (int) self::scalar(
-            "SELECT ISNULL(SUM(total_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
+            "SELECT IFNULL(SUM(total_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
             [$from, $to]
         );
         $bookings = (int) self::scalar(
@@ -164,7 +164,7 @@ final class AdminInsightController
             [$from, $to]
         );
         $discount = (int) self::scalar(
-            "SELECT ISNULL(SUM(discount_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
+            "SELECT IFNULL(SUM(discount_amount), 0) FROM bookings WHERE status = 'paid' AND paid_at >= ? AND paid_at < ?",
             [$from, $to]
         );
         $occupancy = self::occupancy($from, $to);

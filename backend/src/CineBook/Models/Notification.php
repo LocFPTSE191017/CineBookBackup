@@ -43,11 +43,11 @@ final class Notification
 
     public static function markRead(int $userId, int $id): void
     {
-        db()->prepare('UPDATE notifications SET read_at = SYSUTCDATETIME() WHERE id = ? AND user_id = ?')->execute([$id, $userId]);
+        db()->prepare('UPDATE notifications SET read_at = NOW() WHERE id = ? AND user_id = ?')->execute([$id, $userId]);
     }
 
     public static function markAllRead(int $userId): void
     {
-        db()->prepare('UPDATE notifications SET read_at = SYSUTCDATETIME() WHERE user_id = ? AND read_at IS NULL')->execute([$userId]);
+        db()->prepare('UPDATE notifications SET read_at = NOW() WHERE user_id = ? AND read_at IS NULL')->execute([$userId]);
     }
 }

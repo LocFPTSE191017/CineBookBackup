@@ -25,8 +25,37 @@ function ins(string $sql, array $params = []): int
     return (int) db()->lastInsertId();
 }
 
+/**
+ * Chèn nhiều dòng trong một câu lệnh.
+ * CSDL cloud có độ trễ mỗi round-trip khá cao (~0,3 giây), nên gộp lệnh giúp
+ * seed nhanh hơn nhiều lần so với INSERT từng dòng.
+ *
+ * @param list<string> $columns
+ * @param list<list<mixed>> $rows
+ */
+function bulkIns(string $table, array $columns, array $rows, int $chunkSize = 200): void
+{
+    if ($rows === []) {
+        return;
+    }
+    $chunkSize = max(1, $chunkSize);
+    $tuple = '(' . implode(', ', array_fill(0, count($columns), '?')) . ')';
+    $prefix = 'INSERT INTO ' . $table . ' (' . implode(', ', $columns) . ') VALUES ';
+
+    foreach (array_chunk($rows, $chunkSize) as $chunk) {
+        $sql = $prefix . implode(', ', array_fill(0, count($chunk), $tuple));
+        $params = [];
+        foreach ($chunk as $row) {
+            foreach ($row as $value) {
+                $params[] = $value;
+            }
+        }
+        db()->prepare($sql)->execute($params);
+    }
+}
+
 if ($force) {
-    foreach (['booking_details', 'payments', 'showtime_seats', 'bookings', 'showtimes', 'reviews', 'notifications', 'movie_genre', 'movies', 'seats', 'rooms', 'theaters', 'genres', 'pricing_rules', 'promotions'] as $table) {
+    foreach (['booking_details', 'payments', 'showtime_seats', 'bookings', 'showtimes', 'reviews', 'notifications', 'movie_genre', 'movie_theaters', 'movies', 'seats', 'rooms', 'theaters', 'genres', 'pricing_rules', 'promotions'] as $table) {
         db()->exec("DELETE FROM {$table}");
     }
     echo "Đã xoá dữ liệu catalog cũ.\n";
@@ -66,11 +95,11 @@ foreach ($rules as [$type, $seat, $adj, $amount, $from, $to, $format]) {
 db()->exec("DELETE FROM promotions");
 ins(
     "INSERT INTO promotions (code, description, discount_type, amount, max_discount, min_amount, before_time, starts_at, ends_at, is_active)
-     VALUES ('TUE30', N'Thứ Ba vui vẻ — giảm 30% mọi suất chiếu trước 18:00', 'percent', 30, 60000, 0, '18:00', NULL, NULL, 1)"
+     VALUES ('TUE30', 'Thứ Ba vui vẻ — giảm 30% mọi suất chiếu trước 18:00', 'percent', 30, 60000, 0, '18:00', NULL, NULL, 1)"
 );
 ins(
     "INSERT INTO promotions (code, description, discount_type, amount, max_discount, min_amount, before_time, starts_at, ends_at, is_active)
-     VALUES ('CINE50', N'Giảm 50.000 ₫ cho đơn từ 200.000 ₫', 'fixed', 50000, NULL, 200000, NULL, NULL, NULL, 1)"
+     VALUES ('CINE50', 'Giảm 50.000 ₫ cho đơn từ 200.000 ₫', 'fixed', 50000, NULL, 200000, NULL, NULL, NULL, 1)"
 );
 
 /* ---------------- Rạp / phòng / ghế ---------------- */
@@ -97,12 +126,13 @@ $theaters = [
 
 $rooms = [];
 $seatIds = [];
+$pendingSeats = [];
 $rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 foreach ($theaters as [$name, $address, $city, $phone, $roomList]) {
     $theaterId = ins('INSERT INTO theaters (name, address, city, phone) VALUES (?, ?, ?, ?)', [$name, $address, $city, $phone]);
     foreach ($roomList as [$roomName, $format]) {
         $capacity = count($rows) * 10;
-        $roomId = ins('INSERT INTO rooms (theater_id, name, capacity, [format], [status]) VALUES (?, ?, ?, ?, ?)', [$theaterId, $roomName, $capacity, $format, 'ACTIVE']);
+        $roomId = ins('INSERT INTO rooms (theater_id, name, capacity, `format`, `status`) VALUES (?, ?, ?, ?, ?)', [$theaterId, $roomName, $capacity, $format, 'ACTIVE']);
         $rooms[] = [
             'id' => $roomId,
             'theater_id' => $theaterId,
@@ -114,14 +144,21 @@ foreach ($theaters as [$name, $address, $city, $phone, $roomList]) {
             $type = in_array($row, ['A', 'B', 'C', 'D'], true) ? 'standard'
                 : ($row === 'H' ? 'couple' : 'vip');
             for ($n = 1; $n <= 10; $n++) {
-                $seatIds[$roomId][$row . $n] = ins(
-                    'INSERT INTO seats (room_id, seat_row, seat_number, seat_type) VALUES (?, ?, ?, ?)',
-                    [$roomId, $row, $n, $type]
-                );
+                $pendingSeats[] = [$roomId, $row, $n, $type];
             }
         }
     }
 }
+
+bulkIns('seats', ['room_id', 'seat_row', 'seat_number', 'seat_type'], $pendingSeats, 200);
+$seatStmt = db()->prepare('SELECT id, seat_row, seat_number FROM seats WHERE room_id = ?');
+foreach ($rooms as $room) {
+    $seatStmt->execute([$room['id']]);
+    foreach ($seatStmt->fetchAll(PDO::FETCH_ASSOC) as $seat) {
+        $seatIds[$room['id']][$seat['seat_row'] . $seat['seat_number']] = (int) $seat['id'];
+    }
+}
+
 echo '✓ ' . count($theaters) . ' rạp, ' . count($rooms) . " phòng chiếu\n";
 
 /* ---------------- Phim ---------------- */
@@ -160,6 +197,7 @@ foreach ($movies as [$title, $desc, $director, $actors, $duration, $status, $age
 /* ---------------- Lịch chiếu ---------------- */
 $slots = ['10:00', '13:30', '17:00', '20:30'];
 $showtimeIds = [];
+$pendingShowtimeSeats = [];
 $movieIndex = 0;
 for ($day = -2; $day <= 6; $day++) {
     $date = $today->modify(($day >= 0 ? '+' : '') . $day . ' days');
@@ -174,15 +212,15 @@ for ($day = -2; $day <= 6; $day++) {
                 [$movie['id'], $room['id'], $start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s'), $room['format'], $day < 0 ? 'completed' : 'scheduled']
             );
             $showtimeIds[] = ['id' => $showtimeId, 'room' => $room, 'movie' => $movie, 'start' => $start, 'format' => $room['format'], 'day' => $day];
-            foreach ($seatIds[$room['id']] as $label => $seatId) {
-                ins(
-                    'INSERT INTO showtime_seats (showtime_id, seat_id, status) VALUES (?, ?, ?)',
-                    [$showtimeId, $seatId, 'available']
-                );
+            foreach ($seatIds[$room['id']] as $seatId) {
+                $pendingShowtimeSeats[] = [$showtimeId, $seatId, 'available'];
             }
         }
     }
 }
+
+bulkIns('showtime_seats', ['showtime_id', 'seat_id', 'status'], $pendingShowtimeSeats, 300);
+
 echo '✓ ' . count($showtimeIds) . " suất chiếu\n";
 
 /* ---------------- Đánh giá ---------------- */

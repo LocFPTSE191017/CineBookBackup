@@ -14,7 +14,7 @@ final class Showtime
     {
         $sql = "UPDATE showtime_seats
                 SET status = 'available', held_by_user_id = NULL, hold_expires_at = NULL, booking_id = NULL
-                WHERE status = 'held' AND hold_expires_at IS NOT NULL AND hold_expires_at < SYSUTCDATETIME()";
+                WHERE status = 'held' AND hold_expires_at IS NOT NULL AND hold_expires_at < NOW()";
         if ($showtimeId !== null) {
             $sql .= ' AND showtime_id = ?';
             db()->prepare($sql)->execute([$showtimeId]);
@@ -101,9 +101,9 @@ final class Showtime
     public static function datesFor(int $movieId, int $days = 7): array
     {
         $stmt = db()->prepare(
-            "SELECT DISTINCT CONVERT(date, start_time) AS show_date
+            "SELECT DISTINCT DATE(start_time) AS show_date
              FROM showtimes
-             WHERE movie_id = ? AND status = 'scheduled' AND start_time >= CAST(GETDATE() AS date)
+             WHERE movie_id = ? AND status = 'scheduled' AND start_time >= CURDATE()
              ORDER BY show_date"
         );
         $stmt->execute([$movieId]);
@@ -123,7 +123,7 @@ final class Showtime
                 JOIN theaters th ON th.id = r.theater_id
                 WHERE st.movie_id = ? AND st.status = 'scheduled'
                   AND st.start_time >= ? AND st.start_time < ?
-                  AND st.start_time > DATEADD(minute, 15, GETDATE())";
+                  AND st.start_time > DATE_ADD(NOW(), INTERVAL 15 MINUTE)";
         $params = [$movieId, $date . ' 00:00:00', (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d') . ' 00:00:00'];
         if ($city !== '') {
             $sql .= ' AND th.city = ?';

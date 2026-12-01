@@ -82,7 +82,7 @@ final class Review
         $existing = self::mine($userId, $movieId);
 
         if ($existing) {
-            db()->prepare('UPDATE reviews SET rating = ?, comment = ?, status = ?, created_at = SYSUTCDATETIME() WHERE id = ?')
+            db()->prepare('UPDATE reviews SET rating = ?, comment = ?, status = ?, created_at = NOW() WHERE id = ?')
                 ->execute([$rating, $comment, $status, (int) $existing['id']]);
         } else {
             db()->prepare('INSERT INTO reviews (user_id, movie_id, rating, comment, status) VALUES (?, ?, ?, ?, ?)')
@@ -189,7 +189,7 @@ final class Review
 
     public static function setUserBan(int $userId, bool $banned): void
     {
-        $stmt = db()->prepare('SELECT [role] FROM users WHERE id = ?');
+        $stmt = db()->prepare('SELECT `role` FROM users WHERE id = ?');
         $stmt->execute([$userId]);
         $role = $stmt->fetchColumn();
         if ($role === false) {

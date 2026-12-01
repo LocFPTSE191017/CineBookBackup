@@ -21,6 +21,10 @@ final class Pricing
     /** @var array<int, int|null> */
     private static array $roomTheaters = [];
 
+    /** Bảng giá chỉ đổi khi admin sửa, nên đọc một lần cho mỗi request. */
+    /** @var array<int, array<string, mixed>>|null */
+    private static ?array $rulesCache = null;
+
     /** Giá vé chung của phim, áp dụng cho mọi hạng ghế (null = dùng bảng giá chung). @return array<string, int|null> */
     public static function ofMovie(int $movieId): array
     {
@@ -39,7 +43,11 @@ final class Pricing
     /** @return array<int, array<string, mixed>> */
     public static function rules(): array
     {
-        return db()->query('SELECT * FROM pricing_rules ORDER BY rule_type, seat_type, id')->fetchAll(PDO::FETCH_ASSOC);
+        if (self::$rulesCache === null) {
+            self::$rulesCache = db()->query('SELECT * FROM pricing_rules ORDER BY rule_type, seat_type, id')->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        return self::$rulesCache;
     }
 
     public static function seatLabel(string $type): string

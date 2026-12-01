@@ -104,7 +104,7 @@ final class AdminUserController
             && ($role === User::ROLE_USER || $status === User::STATUS_INACTIVE)
         ) {
             $remaining = db()->query(
-                "SELECT COUNT(*) FROM users WHERE [role] = 'ADMIN' AND [status] = 'ACTIVE'"
+                "SELECT COUNT(*) FROM users WHERE `role` = 'ADMIN' AND `status` = 'ACTIVE'"
             )->fetchColumn();
             if ((int) $remaining <= 1) {
                 Response::error('Hệ thống cần ít nhất một quản trị viên đang hoạt động.', 422);

@@ -34,9 +34,10 @@ final class Booking
         try {
             $stmt = db()->prepare(
                 "SELECT st.id, st.start_time, st.status, st.format, st.room_id, m.id AS movie_id, m.title, m.duration
-                 FROM showtimes st WITH (UPDLOCK, HOLDLOCK)
+                 FROM showtimes st
                  JOIN movies m ON m.id = st.movie_id
-                 WHERE st.id = ?"
+                 WHERE st.id = ?
+                 FOR UPDATE"
             );
             $stmt->execute([$showtimeId]);
             $showtime = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -52,9 +53,10 @@ final class Booking
             $in = implode(',', array_fill(0, count($seatIds), '?'));
             $stmt = db()->prepare(
                 "SELECT ss.id, ss.status, ss.held_by_user_id, s.seat_row, s.seat_number, s.seat_type, s.is_active
-                 FROM showtime_seats ss WITH (UPDLOCK, HOLDLOCK)
+                 FROM showtime_seats ss
                  JOIN seats s ON s.id = ss.seat_id
-                 WHERE ss.showtime_id = ? AND ss.id IN ($in)"
+                 WHERE ss.showtime_id = ? AND ss.id IN ($in)
+                 FOR UPDATE"
             );
             $stmt->execute(array_merge([$showtimeId], $seatIds));
             $seats = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -90,10 +92,13 @@ final class Booking
             $insertDetail = db()->prepare(
                 'INSERT INTO booking_details (booking_id, showtime_seat_id, seat_label, seat_type, ticket_price) VALUES (?, ?, ?, ?, ?)'
             );
+            $holdExpiresAt = (new DateTimeImmutable())
+                ->modify('+' . self::HOLD_MINUTES . ' minutes')
+                ->format('Y-m-d H:i:s');
             $holdSeat = db()->prepare(
                 "UPDATE showtime_seats
                  SET status = 'held', held_by_user_id = ?, booking_id = ?,
-                     hold_expires_at = DATEADD(minute, CAST(? AS int), SYSUTCDATETIME())
+                     hold_expires_at = ?
                  WHERE id = ?"
             );
 
@@ -103,7 +108,7 @@ final class Booking
                 $price = Pricing::priceFor((string) $seat['seat_type'], (string) $showtime['format'], $start, (int) $showtime['movie_id'], $label, (int) $showtime['room_id']);
                 $subtotal += $price;
                 $insertDetail->execute([$bookingId, (int) $seat['id'], $label, $seat['seat_type'], $price]);
-                $holdSeat->execute([$userId, $bookingId, self::HOLD_MINUTES, (int) $seat['id']]);
+                $holdSeat->execute([$userId, $bookingId, $holdExpiresAt, (int) $seat['id']]);
             }
 
             db()->prepare('UPDATE bookings SET total_amount = ? WHERE id = ?')->execute([$subtotal, $bookingId]);
@@ -129,9 +134,10 @@ final class Booking
         try {
             $stmt = db()->prepare(
                 "SELECT b.*, st.start_time, st.format, st.room_id
-                 FROM bookings b WITH (UPDLOCK, HOLDLOCK)
+                 FROM bookings b
                  JOIN showtimes st ON st.id = b.showtime_id
-                 WHERE b.booking_code = ?"
+                 WHERE b.booking_code = ?
+                 FOR UPDATE"
             );
             $stmt->execute([$code]);
             $booking = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -147,7 +153,7 @@ final class Booking
 
             $stmt = db()->prepare(
                 "SELECT COUNT(*) FROM showtime_seats
-                 WHERE booking_id = ? AND (hold_expires_at IS NULL OR hold_expires_at < SYSUTCDATETIME())"
+                 WHERE booking_id = ? AND (hold_expires_at IS NULL OR hold_expires_at < NOW())"
             );
             $stmt->execute([(int) $booking['id']]);
             if ((int) $stmt->fetchColumn() > 0) {
@@ -174,7 +180,7 @@ final class Booking
             $total = max(0, $subtotal - $discount);
 
             db()->prepare(
-                "UPDATE bookings SET status = 'paid', total_amount = ?, discount_amount = ?, promo_code = ?, paid_at = SYSUTCDATETIME()
+                "UPDATE bookings SET status = 'paid', total_amount = ?, discount_amount = ?, promo_code = ?, paid_at = NOW()
                  WHERE id = ?"
             )->execute([$total, $discount, $appliedCode, (int) $booking['id']]);
 
@@ -185,7 +191,7 @@ final class Booking
 
             db()->prepare(
                 "INSERT INTO payments (booking_id, transaction_code, amount, payment_method, payment_status, paid_at)
-                 VALUES (?, ?, ?, ?, 'success', SYSUTCDATETIME())"
+                 VALUES (?, ?, ?, ?, 'success', NOW())"
             )->execute([
                 (int) $booking['id'],
                 'TXN-' . strtoupper(bin2hex(random_bytes(5))),
@@ -220,7 +226,7 @@ final class Booking
     {
         db()->beginTransaction();
         try {
-            $stmt = db()->prepare('SELECT * FROM bookings WITH (UPDLOCK, HOLDLOCK) WHERE booking_code = ? AND user_id = ?');
+            $stmt = db()->prepare('SELECT * FROM bookings WHERE booking_code = ? AND user_id = ? FOR UPDATE');
             $stmt->execute([$code, $userId]);
             $booking = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$booking) {
@@ -397,7 +403,7 @@ final class Booking
 
     public static function expireStale(): void
     {
-        $stmt = db()->query("SELECT id FROM bookings WHERE status = 'pending' AND created_at < DATEADD(minute, -" . self::HOLD_MINUTES . ", SYSUTCDATETIME())");
+        $stmt = db()->query("SELECT id FROM bookings WHERE status = 'pending' AND created_at < DATE_SUB(NOW(), INTERVAL " . self::HOLD_MINUTES . " MINUTE)");
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $id) {
             self::expireBooking((int) $id);
         }

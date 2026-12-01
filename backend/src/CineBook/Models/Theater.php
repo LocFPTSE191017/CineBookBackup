@@ -48,7 +48,7 @@ final class Theater
     public static function room(int $roomId): ?array
     {
         $stmt = db()->prepare(
-            "SELECT r.id, r.name, r.capacity, r.[format], r.[status], r.theater_id,
+            "SELECT r.id, r.name, r.capacity, r.`format`, r.`status`, r.theater_id,
                     th.name AS theater_name, th.city, th.address,
                     (SELECT COUNT(*) FROM seats s WHERE s.room_id = r.id) AS seat_count
              FROM rooms r JOIN theaters th ON th.id = r.theater_id
@@ -72,7 +72,7 @@ final class Theater
         if (!in_array($status, self::STATUSES, true)) {
             throw new RuntimeException('Trạng thái rạp không hợp lệ.');
         }
-        db()->prepare('UPDATE theaters SET [status] = ? WHERE id = ?')->execute([$status, $id]);
+        db()->prepare('UPDATE theaters SET `status` = ? WHERE id = ?')->execute([$status, $id]);
     }
 
     public static function setRoomStatus(int $roomId, string $status): void
@@ -80,13 +80,13 @@ final class Theater
         if (!in_array($status, self::STATUSES, true)) {
             throw new RuntimeException('Trạng thái phòng chiếu không hợp lệ.');
         }
-        db()->prepare('UPDATE rooms SET [status] = ? WHERE id = ?')->execute([$status, $roomId]);
+        db()->prepare('UPDATE rooms SET `status` = ? WHERE id = ?')->execute([$status, $roomId]);
     }
 
     public static function rooms(int $theaterId): array
     {
         $stmt = db()->prepare(
-            "SELECT r.id, r.name, r.capacity, r.[format], r.[status],
+            "SELECT r.id, r.name, r.capacity, r.`format`, r.`status`,
                     (SELECT COUNT(*) FROM seats s WHERE s.room_id = r.id) AS seat_count,
                     (SELECT COUNT(*) FROM seats s WHERE s.room_id = r.id AND s.seat_type = 'standard') AS standard_count,
                     (SELECT COUNT(*) FROM seats s WHERE s.room_id = r.id AND s.seat_type = 'vip') AS vip_count,
@@ -104,14 +104,14 @@ final class Theater
 
     private static function formatsFor(int $theaterId): array
     {
-        $stmt = db()->prepare('SELECT DISTINCT [format] FROM rooms WHERE theater_id = ? AND [format] IS NOT NULL');
+        $stmt = db()->prepare('SELECT DISTINCT `format` FROM rooms WHERE theater_id = ? AND `format` IS NOT NULL');
         $stmt->execute([$theaterId]);
         return array_values(array_filter($stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     public static function create(array $data): int
     {
-        $stmt = db()->prepare('INSERT INTO theaters (name, address, city, phone, [status]) VALUES (?, ?, ?, ?, ?)');
+        $stmt = db()->prepare('INSERT INTO theaters (name, address, city, phone, `status`) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([
             trim((string) $data['name']),
             trim((string) $data['address']),
@@ -124,7 +124,7 @@ final class Theater
 
     public static function update(int $id, array $data): void
     {
-        $stmt = db()->prepare('UPDATE theaters SET name = ?, address = ?, city = ?, phone = ?, [status] = ? WHERE id = ?');
+        $stmt = db()->prepare('UPDATE theaters SET name = ?, address = ?, city = ?, phone = ?, `status` = ? WHERE id = ?');
         $stmt->execute([
             trim((string) $data['name']),
             trim((string) $data['address']),
@@ -138,7 +138,7 @@ final class Theater
     public static function delete(int $id): void
     {
         $stmt = db()->prepare(
-            'SELECT COUNT(*) FROM showtimes st JOIN rooms r ON r.id = st.room_id WHERE r.theater_id = ? AND st.status = ? AND st.start_time > GETDATE()'
+            'SELECT COUNT(*) FROM showtimes st JOIN rooms r ON r.id = st.room_id WHERE r.theater_id = ? AND st.status = ? AND st.start_time > NOW()'
         );
         $stmt->execute([$id, 'scheduled']);
         if ((int) $stmt->fetchColumn() > 0) {
@@ -177,7 +177,7 @@ final class Theater
         }
 
         $capacity = $rows * $columns - ($rows >= 6 ? intdiv($columns, 2) : 0);
-        $stmt = db()->prepare('INSERT INTO rooms (theater_id, name, capacity, [format], [status]) VALUES (?, ?, ?, ?, ?)');
+        $stmt = db()->prepare('INSERT INTO rooms (theater_id, name, capacity, `format`, `status`) VALUES (?, ?, ?, ?, ?)');
         $stmt->execute([$theaterId, trim((string) $data['name']), $capacity, $format, 'ACTIVE']);
         $roomId = (int) db()->lastInsertId();
 
@@ -215,7 +215,7 @@ final class Theater
             throw new RuntimeException('Phòng đã có ghế được giữ/bán — không thể đổi cấu hình.');
         }
         $format = in_array($data['format'] ?? '2D', ['2D', '3D', 'IMAX'], true) ? $data['format'] : '2D';
-        db()->prepare('UPDATE rooms SET name = ?, [format] = ?, [status] = ? WHERE id = ?')->execute([
+        db()->prepare('UPDATE rooms SET name = ?, `format` = ?, `status` = ? WHERE id = ?')->execute([
             trim((string) $data['name']),
             $format,
             $data['status'] ?? 'ACTIVE',
@@ -225,7 +225,7 @@ final class Theater
 
     public static function deleteRoom(int $roomId): void
     {
-        $stmt = db()->prepare('SELECT COUNT(*) FROM showtimes WHERE room_id = ? AND start_time > GETDATE() AND status = ?');
+        $stmt = db()->prepare('SELECT COUNT(*) FROM showtimes WHERE room_id = ? AND start_time > NOW() AND status = ?');
         $stmt->execute([$roomId, 'scheduled']);
         if ((int) $stmt->fetchColumn() > 0) {
             throw new RuntimeException('Phòng còn suất chiếu sắp tới — hãy huỷ trước khi xoá.');
