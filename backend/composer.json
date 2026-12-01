@@ -1,0 +1,19 @@
+{
+    "name": "backend/config",
+    "description": "CineBook PHP Backend API",
+    "type": "project",
+    "autoload": {
+        "psr-4": {
+            "Backend\\Config\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Nguyen Tan Loc",
+            "email": "nguyenloc192005@gmail.com"
+        }
+    ],
+    "require": {
+        "vlucas/phpdotenv": "^5.8"
+    }
+}
