@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AdminLayout from '../components/AdminLayout'
 import { Alert, Field } from '../components/Field'
 import { api } from '../lib/api'
+import { useRouter } from '../lib/router'
 import { vnd } from '../lib/format'
 
 const EMPTY_THEATER = { id: null, name: '', address: '', city: 'TP. Hồ Chí Minh', phone: '', status: 'ACTIVE' }
@@ -12,17 +13,11 @@ const STATUS_META = {
   MAINTENANCE: { label: 'Bảo trì', cls: 'maintenance' },
   CLOSED: { label: 'Ngừng hoạt động', cls: 'closed' },
 }
-const WEEKDAYS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7']
 const FORMATS = ['2D', '3D', 'IMAX']
 
 const localDate = (date = new Date()) => {
   const offset = date.getTimezoneOffset() * 60000
   return new Date(date.getTime() - offset).toISOString().slice(0, 10)
-}
-
-const weekdayLabel = (date) => {
-  const parsed = new Date(`${date}T00:00:00`)
-  return Number.isNaN(parsed.getTime()) ? '' : WEEKDAYS[parsed.getDay()]
 }
 
 const nextStatus = (status) => {
@@ -33,6 +28,7 @@ const statusLabel = (status) => STATUS_META[status]?.label || 'Chưa rõ'
 const statusClass = (status) => STATUS_META[status]?.cls || 'closed'
 
 export default function AdminCinemas() {
+  const { navigate } = useRouter()
   const [data, setData] = useState(null)
   const [message, setMessage] = useState({ type: 'success', text: '' })
   const [theaterForm, setTheaterForm] = useState(null)
@@ -45,12 +41,6 @@ export default function AdminCinemas() {
   const [roomDetail, setRoomDetail] = useState(null)
   const [roomLoading, setRoomLoading] = useState(false)
 
-  const [movies, setMovies] = useState([])
-  const [showtimeDialog, setShowtimeDialog] = useState(null)
-  const [showtimeForm, setShowtimeForm] = useState({ movie_id: '', date: localDate(), time: '', format: '2D', status: 'scheduled' })
-  const [showtimeError, setShowtimeError] = useState('')
-  const [showtimeBusy, setShowtimeBusy] = useState(false)
-
   const load = () => {
     api('/admin/theaters')
       .then((result) => {
@@ -62,9 +52,6 @@ export default function AdminCinemas() {
 
   useEffect(() => {
     load()
-    api('/admin/movies')
-      .then((result) => setMovies(result.movies || []))
-      .catch(() => setMovies([]))
   }, [])
 
   const selectedTheater = useMemo(
@@ -78,7 +65,7 @@ export default function AdminCinemas() {
       return
     }
     setRoomLoading(true)
-    api(`/admin/rooms/${roomId}/showtimes`)
+    api(`/admin/rooms/${roomId}/showtimes?date=${localDate()}&days=1`)
       .then(setRoomDetail)
       .catch((err) => {
         setRoomDetail(null)
@@ -238,95 +225,7 @@ export default function AdminCinemas() {
     }
   }
 
-  /* ---------------- Suất chiếu ---------------- */
-
-  const openEditShowtime = (showtime) => {
-    if (!roomDetail) return
-    setShowtimeError('')
-    setShowtimeDialog({
-      id: showtime.id,
-      roomId: roomDetail.room.id,
-      roomName: roomDetail.room.name,
-      theaterName: roomDetail.room.theater_name,
-    })
-    setShowtimeForm({
-      movie_id: String(showtime.movie_id),
-      date: showtime.date,
-      time: showtime.time,
-      format: showtime.format,
-      status: showtime.status,
-    })
-  }
-
-  const openCreateShowtime = (room) => {
-    setShowtimeError('')
-    setShowtimeDialog({
-      id: null,
-      roomId: room.id,
-      roomName: room.name,
-      theaterName: selectedTheater?.name || roomDetail?.room.theater_name || '',
-    })
-    setShowtimeForm({
-      movie_id: movies[0] ? String(movies[0].id) : '',
-      date: localDate(),
-      time: '',
-      format: room.format || '2D',
-      status: 'scheduled',
-    })
-  }
-
-  const closeShowtime = () => {
-    if (showtimeError) {
-      setShowtimeError('')
-      return
-    }
-    setShowtimeDialog(null)
-  }
-
-  useEffect(() => {
-    if (!showtimeDialog && !showtimeError) return undefined
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return
-      if (showtimeError) setShowtimeError('')
-      else setShowtimeDialog(null)
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showtimeDialog, showtimeError])
-
-  const saveShowtime = async (event) => {
-    event.preventDefault()
-    if (!showtimeDialog) return
-    if (!showtimeForm.movie_id || !showtimeForm.date || !showtimeForm.time) {
-      setShowtimeError('Vui lòng chọn đầy đủ phim, ngày chiếu và giờ bắt đầu.')
-      return
-    }
-    setShowtimeBusy(true)
-    setShowtimeError('')
-    try {
-      const body = {
-        movie_id: Number(showtimeForm.movie_id),
-        start_time: `${showtimeForm.date} ${showtimeForm.time}:00`,
-        format: showtimeForm.format,
-        status: showtimeForm.status,
-      }
-      if (showtimeDialog.id) {
-        await api(`/admin/showtimes/${showtimeDialog.id}`, { method: 'PATCH', body })
-        setMessage({ type: 'success', text: 'Đã cập nhật suất chiếu.' })
-      } else {
-        await api('/admin/showtimes', { method: 'POST', body: { ...body, room_id: showtimeDialog.roomId } })
-        setMessage({ type: 'success', text: 'Đã thêm suất chiếu.' })
-      }
-      const roomId = showtimeDialog.roomId
-      setShowtimeDialog(null)
-      if (selectedRoomId === roomId) loadRoomDetail(roomId)
-      else setSelectedRoomId(roomId)
-    } catch (err) {
-      setShowtimeError(err.message)
-    } finally {
-      setShowtimeBusy(false)
-    }
-  }
+  /* ---------------- Phòng ---------------- */
 
   const addRoomForSelected = () => {
     const theaterId = selectedTheaterId ?? data?.theaters?.[0]?.id
@@ -354,8 +253,12 @@ export default function AdminCinemas() {
       {message.text && <Alert type={message.type}>{message.text}</Alert>}
 
       {theaterForm && (
-        <div className="panel" style={{ marginBottom: 16 }}>
-          <h2 className="panel-title">{theaterForm.id ? 'Chỉnh sửa rạp' : 'Thêm rạp mới'}</h2>
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setTheaterForm(null) }}>
+          <div className="modal-panel" role="dialog" aria-modal="true">
+            <div className="modal-head">
+              <h2 className="panel-title" style={{ marginBottom: 2 }}>{theaterForm.id ? 'Chỉnh sửa rạp' : 'Thêm rạp mới'}</h2>
+              <button className="mini-btn" type="button" onClick={() => setTheaterForm(null)} aria-label="Đóng">✕</button>
+            </div>
           <form onSubmit={saveTheater} noValidate>
             <div className="input-group">
               <Field id="th-name" label="Tên rạp" error={errors.name}>
@@ -386,11 +289,16 @@ export default function AdminCinemas() {
             </div>
           </form>
         </div>
+      </div>
       )}
 
       {roomForm && (
-        <div className="panel" style={{ marginBottom: 16 }}>
-          <h2 className="panel-title">{roomForm.id ? 'Chỉnh sửa phòng chiếu' : 'Thêm phòng chiếu'}</h2>
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setRoomForm(null) }}>
+          <div className="modal-panel" role="dialog" aria-modal="true">
+            <div className="modal-head">
+              <h2 className="panel-title" style={{ marginBottom: 2 }}>{roomForm.id ? 'Chỉnh sửa phòng chiếu' : 'Thêm phòng chiếu'}</h2>
+              <button className="mini-btn" type="button" onClick={() => setRoomForm(null)} aria-label="Đóng">✕</button>
+            </div>
           <form onSubmit={saveRoom} noValidate>
             <div className="input-group">
               {!roomForm.id && (
@@ -435,6 +343,7 @@ export default function AdminCinemas() {
             </div>
           </form>
         </div>
+      </div>
       )}
 
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))', marginBottom: 18 }}>
@@ -551,17 +460,6 @@ export default function AdminCinemas() {
                   <td>
                     <div className="table-actions">
                       <button
-                        className="mini-btn schedule"
-                        type="button"
-                        title="Thêm suất chiếu cho phòng này"
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          openCreateShowtime(room)
-                        }}
-                      >
-                        + Suất chiếu
-                      </button>
-                      <button
                         className="mini-btn"
                         type="button"
                         onClick={(event) => {
@@ -600,11 +498,11 @@ export default function AdminCinemas() {
         <div className="section-head" style={{ marginBottom: 12 }}>
           <div>
             <h2 className="section-title" style={{ fontSize: 19 }}>
-              Phim đang chiếu {roomDetail ? `· ${roomDetail.room.name}` : ''}
+              Phim đang chiếu hôm nay {roomDetail ? `· ${roomDetail.room.name}` : ''}
             </h2>
             <p className="small muted" style={{ margin: '4px 0 0' }}>
               {roomDetail
-                ? `${roomDetail.room.theater_name} · ${roomDetail.showtimes.length} suất · ${slotGroups.length} khung giờ trong 7 ngày tới`
+                ? `${roomDetail.room.theater_name} · ${roomDetail.showtimes.length} suất trong hôm nay`
                 : 'Chọn một phòng chiếu để xem phim và khung giờ.'}
             </p>
           </div>
@@ -617,7 +515,7 @@ export default function AdminCinemas() {
 
         {!roomLoading && roomDetail && slotGroups.length === 0 && (
           <p className="small muted" style={{ margin: 0 }}>
-            Phòng này chưa có suất chiếu nào trong 7 ngày tới. Nhấn “+ Suất chiếu” trong danh sách phòng để thêm.
+            Phòng này chưa có suất chiếu nào trong hôm nay.
           </p>
         )}
 
@@ -630,22 +528,20 @@ export default function AdminCinemas() {
             <div className="slot-movies">
               {slot.movies.map((movie) => (
                 <div className="slot-movie" key={movie.movie_id}>
-                  <button className="slot-movie-name" type="button" onClick={() => openEditShowtime(movie.showtimes[0])}>
+                  <button className="slot-movie-name" type="button" onClick={() => navigate(`/admin/movies/${movie.movie_id}/showtimes`)}>
                     <strong>{movie.title}</strong>
                     <span className="small muted"> · {movie.duration} phút · {movie.age_rating || 'P'}</span>
                   </button>
                   <div className="slot-days">
                     {movie.showtimes.map((showtime) => (
-                      <button
+                      <span
                         className={`day-chip is-${showtime.status}`}
                         key={showtime.id}
-                        type="button"
                         title={`${showtime.status_label} · ${showtime.booked_seats}/${showtime.total_seats} ghế đã bán · từ ${vnd(showtime.price_from)}`}
-                        onClick={() => openEditShowtime(showtime)}
                       >
-                        {showtime.date_label}
-                        <small>{weekdayLabel(showtime.date)} · {showtime.format}</small>
-                      </button>
+                        {showtime.format}
+                        <small>{showtime.booked_seats}/{showtime.total_seats} ghế</small>
+                      </span>
                     ))}
                   </div>
                 </div>
@@ -656,100 +552,11 @@ export default function AdminCinemas() {
 
         {roomDetail && slotGroups.length > 0 && (
           <p className="hint" style={{ marginTop: 12 }}>
-            ⓘ Mỗi khung giờ liệt kê các phim chiếu cùng giờ và những ngày có suất — nhấn vào phim hoặc ngày để sửa suất chiếu.
+            ⓘ Mỗi khung giờ liệt kê các phim chiếu cùng giờ trong hôm nay.
           </p>
         )}
       </div>
 
-      {showtimeDialog && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !showtimeError) setShowtimeDialog(null)
-          }}
-        >
-          <div className="modal-panel" role="dialog" aria-modal="true" aria-labelledby="showtime-modal-title">
-            <div className="modal-head">
-              <div>
-                <h2 className="panel-title" id="showtime-modal-title" style={{ marginBottom: 2 }}>
-                  {showtimeDialog.id ? 'Chỉnh sửa suất chiếu' : 'Thêm suất chiếu'}
-                </h2>
-                <p className="small muted" style={{ margin: 0 }}>
-                  {showtimeDialog.roomName} · {showtimeDialog.theaterName}
-                  {showtimeDialog.id ? ` · suất #${showtimeDialog.id}` : ''}
-                </p>
-              </div>
-              <button className="mini-btn" type="button" onClick={closeShowtime} aria-label="Đóng">✕</button>
-            </div>
-
-            <form onSubmit={saveShowtime} noValidate>
-              <Field id="sm-movie" label="Phim">
-                <select className="input" id="sm-movie" value={showtimeForm.movie_id} onChange={(event) => setShowtimeForm({ ...showtimeForm, movie_id: event.target.value })}>
-                  {movies.map((movie) => <option key={movie.id} value={movie.id}>{movie.title} · {movie.duration} phút</option>)}
-                  {movies.length === 0 && <option value="">Chưa có phim</option>}
-                </select>
-              </Field>
-              <div className="input-group">
-                <Field id="sm-date" label="Ngày chiếu">
-                  <input
-                    className="input"
-                    id="sm-date"
-                    type="date"
-                    min={showtimeDialog.id ? undefined : localDate()}
-                    value={showtimeForm.date}
-                    onChange={(event) => setShowtimeForm({ ...showtimeForm, date: event.target.value })}
-                    required
-                  />
-                </Field>
-                <Field id="sm-time" label="Giờ bắt đầu">
-                  <input className="input" id="sm-time" type="time" value={showtimeForm.time} onChange={(event) => setShowtimeForm({ ...showtimeForm, time: event.target.value })} required />
-                </Field>
-                <Field id="sm-format" label="Định dạng">
-                  <select className="input" id="sm-format" value={showtimeForm.format} onChange={(event) => setShowtimeForm({ ...showtimeForm, format: event.target.value })}>
-                    {FORMATS.map((format) => <option key={format}>{format}</option>)}
-                  </select>
-                </Field>
-                <Field id="sm-status" label="Trạng thái">
-                  <select className="input" id="sm-status" value={showtimeForm.status} onChange={(event) => setShowtimeForm({ ...showtimeForm, status: event.target.value })}>
-                    <option value="scheduled">Đang mở bán</option>
-                    <option value="cancelled">Đã huỷ</option>
-                    <option value="completed">Đã chiếu</option>
-                  </select>
-                </Field>
-              </div>
-              <p className="hint" style={{ marginBottom: 12 }}>
-                ⓘ Giờ kết thúc = giờ bắt đầu + thời lượng phim + 15 phút dọn phòng. Khung giờ trùng với suất khác trong cùng phòng sẽ bị từ chối.
-              </p>
-              <div className="form-actions" style={{ marginTop: 0 }}>
-                <button className="btn btn-ghost" type="button" onClick={closeShowtime}>Huỷ</button>
-                <button className="btn btn-accent" type="submit" disabled={showtimeBusy}>
-                  {showtimeBusy ? 'Đang lưu…' : showtimeDialog.id ? 'Lưu suất chiếu' : 'Thêm suất chiếu'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {showtimeError && (
-        <div
-          className="modal-backdrop modal-backdrop--top"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowtimeError('')
-          }}
-        >
-          <div className="modal-panel modal-panel--sm error-pop" role="alertdialog" aria-modal="true" aria-labelledby="showtime-error-title">
-            <div className="error-icon" aria-hidden="true">⚠</div>
-            <h2 className="panel-title" id="showtime-error-title" style={{ marginBottom: 6 }}>Không thể lưu suất chiếu</h2>
-            <p className="small muted" style={{ margin: '0 0 16px' }}>{showtimeError}</p>
-            <div className="form-actions" style={{ marginTop: 0, justifyContent: 'center' }}>
-              <button className="btn btn-accent" type="button" onClick={() => setShowtimeError('')}>Đã hiểu</button>
-            </div>
-          </div>
-        </div>
-      )}
     </AdminLayout>
   )
 }

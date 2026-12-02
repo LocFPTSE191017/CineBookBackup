@@ -27,7 +27,7 @@ export default function Login() {
 
     try {
       const signedIn = await login(contact, password, remember)
-      navigate(signedIn.role === 'ADMIN' ? '/admin' : '/')
+      navigate(signedIn.role === 'ADMIN' ? '/admin' : signedIn.email_verified === false ? '/verify-email' : '/')
     } catch (error) {
       setErrors(error.errors || {})
       setMessage(error.message)
@@ -44,7 +44,7 @@ export default function Login() {
     setMessage('')
     try {
       const signedIn = await login(contact, password, true)
-      navigate(signedIn.role === 'ADMIN' ? '/admin' : '/')
+      navigate(signedIn.role === 'ADMIN' ? '/admin' : signedIn.email_verified === false ? '/verify-email' : '/')
     } catch (error) {
       setErrors(error.errors || {})
       setMessage(error.message)

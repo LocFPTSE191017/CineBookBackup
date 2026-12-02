@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import MovieCard from '../components/MovieCard'
+import MoviePoster from '../components/MoviePoster'
 import Nav from '../components/Nav'
 import SiteFooter from '../components/SiteFooter'
 import { api } from '../lib/api'
-import { posterClass } from '../lib/format'
 import { Link } from '../lib/router'
 import { saveVoucher } from '../lib/vouchers'
 
@@ -121,7 +121,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="hero-visual">
-                    <div className={`poster-art ${posterClass(slide.id)}`} />
+                    <MoviePoster src={slide.poster} title={slide.title} />
                     <div className="hero-glow" />
                     <span className="hero-count">{active + 1} / {slides.length}</span>
                   </div>

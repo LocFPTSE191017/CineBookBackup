@@ -6,10 +6,14 @@ import Account from './pages/Account'
 import AdminCinemas from './pages/AdminCinemas'
 import AdminDashboard from './pages/AdminDashboard'
 import AdminMovieForm from './pages/AdminMovieForm'
+import AdminMovieShowtimes from './pages/AdminMovieShowtimes'
 import AdminMovies from './pages/AdminMovies'
+import AdminNowShowing from './pages/AdminNowShowing'
 import AdminPricing from './pages/AdminPricing'
 import AdminReports from './pages/AdminReports'
 import AdminReviews from './pages/AdminReviews'
+import AdminTickets from './pages/AdminTickets'
+import AdminTicketQuantity from './pages/AdminTicketQuantity'
 import AdminUsers from './pages/AdminUsers'
 import Booking from './pages/Booking'
 import Checkout from './pages/Checkout'
@@ -23,8 +27,12 @@ import Movies from './pages/Movies'
 import MyTickets from './pages/MyTickets'
 import NotFound from './pages/NotFound'
 import Notifications from './pages/Notifications'
+import PaymentCancel from './pages/PaymentCancel'
+import PaymentError from './pages/PaymentError'
+import PaymentReturn from './pages/PaymentReturn'
 import Register from './pages/Register'
 import Ticket from './pages/Ticket'
+import VerifyEmail from './pages/VerifyEmail'
 
 function Redirect({ to }) {
   const { navigate } = useRouter()
@@ -53,6 +61,16 @@ export default function App() {
   if (path === '/login') return <Login />
   if (path === '/register') return <Register />
   if (path === '/forgot-password') return <ForgotPassword />
+  if (path === '/verify-email') {
+    return (
+      <Guard user={user} ready={ready}>
+        <VerifyEmail />
+      </Guard>
+    )
+  }
+  if (path === '/payment/return') return <PaymentReturn />
+  if (path === '/payment/error') return <PaymentError />
+  if (path === '/payment/cancel') return <PaymentCancel />
 
   if (path === '/movies') return <Movies />
   const movieMatch = path.match(/^\/movies\/(\d+)$/)
@@ -121,15 +139,22 @@ export default function App() {
 
     if (path === '/admin') return <AdminDashboard />
     if (path === '/admin/movies') return <AdminMovies />
+    if (path === '/admin/tmdb') return <Redirect to="/admin/movies" />
     if (path === '/admin/movies/new') return <AdminMovieForm />
     const editMatch = path.match(/^\/admin\/movies\/(\d+)\/edit$/)
     if (editMatch) return <AdminMovieForm id={editMatch[1]} />
+    const showtimesMatch = path.match(/^\/admin\/movies\/(\d+)\/showtimes$/)
+    if (showtimesMatch) return <AdminMovieShowtimes id={showtimesMatch[1]} />
+    if (path === '/admin/now-showing') return <AdminNowShowing />
     if (path === '/admin/cinemas') return <AdminCinemas />
     if (path === '/admin/seats') return <Redirect to="/admin/pricing" />
     if (path === '/admin/pricing') return <AdminPricing />
     if (path === '/admin/reviews') return <AdminReviews />
     if (path === '/admin/reports') return <AdminReports />
     if (path === '/admin/users') return <AdminUsers />
+    if (path === '/admin/tickets') return <AdminTickets />
+    const ticketQtyMatch = path.match(/^\/admin\/tickets\/(\d+)$/)
+    if (ticketQtyMatch) return <AdminTicketQuantity id={ticketQtyMatch[1]} />
   }
 
   return <NotFound />

@@ -36,8 +36,9 @@ export default function Register() {
 
     setBusy(true)
     try {
-      await register(form)
-      navigate('/')
+      const data = await register(form)
+      // Bắt buộc xác thực email trước khi đặt vé; chế độ thử nghiệm trả kèm mã OTP.
+      navigate(data?.demo_code ? `/verify-email?demo=${data.demo_code}` : '/verify-email')
     } catch (error) {
       setErrors(error.errors || {})
       setMessage(error.message)

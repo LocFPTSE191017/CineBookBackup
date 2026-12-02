@@ -56,7 +56,8 @@ export default function Nav() {
   return (
     <header className="nav">
       <div className="container nav-inner">
-        <Link className="logo" to={isAdmin ? '/admin' : '/'}>
+        <Link className="logo" to={isAdmin ? '/admin' : '/'} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <img src="/logo.svg" alt="CineBook" width="28" height="28" style={{ display: 'block' }} />
           Cine<span>Book</span>
         </Link>
 
@@ -104,11 +105,7 @@ export default function Nav() {
             </>
           )}
 
-          {isAdmin && (
-            <Link className="nav-link" to="/admin">
-              Quản trị
-            </Link>
-          )}
+
           {user && !isAdmin && (
             <>
               <Link className="nav-link" to="/my-tickets">

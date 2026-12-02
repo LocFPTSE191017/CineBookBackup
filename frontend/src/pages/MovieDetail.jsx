@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import Nav from '../components/Nav'
+import MoviePoster from '../components/MoviePoster'
 import SiteFooter from '../components/SiteFooter'
 import { Alert } from '../components/Field'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { dayLabel, fullDate, posterClass, shortDate, stars, timeAgo, vnd } from '../lib/format'
+import { dayLabel, fullDate, shortDate, stars, timeAgo, vnd } from '../lib/format'
 import { Link, useRouter } from '../lib/router'
 
 export default function MovieDetail({ id }) {
@@ -17,7 +18,6 @@ export default function MovieDetail({ id }) {
   const [error, setError] = useState('')
   const [review, setReview] = useState({ rating: 0, comment: '' })
   const [reviewState, setReviewState] = useState({ busy: false, message: '', type: 'success' })
-
   const load = (nextDate = date, nextSort = sort, nextCity = city) => {
     const params = new URLSearchParams()
     if (nextDate) params.set('date', nextDate)
@@ -87,13 +87,11 @@ export default function MovieDetail({ id }) {
     <>
       <Nav />
       <main id="main">
-        <section className="detail-hero">
+        <section className="detail-hero" style={movie?.backdrop_path ? { backgroundImage: `linear-gradient(rgba(15,15,35,.72), rgba(15,15,35,.92)), url(${movie.backdrop_path})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
           <div className="container">
             <div className="detail-grid">
               <div className="detail-poster">
-                <div className={`poster-art ${posterClass(movie.id)}`} />
-                <div className="poster-initial" style={{ fontSize: 56 }}>{movie.title.slice(0, 2).toUpperCase()}</div>
-                <span className="poster-label" style={{ fontSize: 15 }}>{movie.title}</span>
+                <MoviePoster src={movie.poster} title={movie.title} />
               </div>
               <div>
                 <div className="meta-row">

@@ -5,7 +5,8 @@ import SiteFooter from '../components/SiteFooter'
 import { Alert } from '../components/Field'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { fullDate, posterClass, vnd } from '../lib/format'
+import MoviePoster from '../components/MoviePoster'
+import { fullDate, vnd } from '../lib/format'
 import { Link } from '../lib/router'
 
 function TicketRow({ booking, past, onCancel }) {
@@ -13,7 +14,7 @@ function TicketRow({ booking, past, onCancel }) {
   return (
     <div className={`ticket-row ${past ? 'is-past' : ''}`}>
       <div className="summary-poster" style={{ width: '100%' }}>
-        <div className={`poster-art ${posterClass(booking.movie_id)}`} />
+        <MoviePoster src={null} title={booking.title} />
       </div>
       <div>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>

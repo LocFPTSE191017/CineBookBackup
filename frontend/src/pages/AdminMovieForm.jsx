@@ -31,6 +31,9 @@ export default function AdminMovieForm({ id }) {
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [posterFile, setPosterFile] = useState(null)
+  const [posterPreview, setPosterPreview] = useState('')
+  const [trailerFile, setTrailerFile] = useState(null)
 
   useEffect(() => {
     api(editing ? `/admin/movies/${id}` : '/admin/movies')
@@ -84,14 +87,31 @@ export default function AdminMovieForm({ id }) {
     }
 
     try {
+      const payload = {
+        ...form,
+        duration: Number(form.duration),
+        price_standard: parseVndInput(form.price_standard),
+        theaters: form.theater_ids,
+      }
+      let body
+      if (posterFile || trailerFile) {
+        const fd = new FormData()
+        Object.entries(payload).forEach(([key, value]) => {
+          if (Array.isArray(value)) {
+            value.forEach((item) => fd.append(`${key}[]`, item))
+          } else if (value !== null && value !== undefined) {
+            fd.append(key, value)
+          }
+        })
+        if (posterFile) fd.append('poster_file', posterFile)
+        if (trailerFile) fd.append('trailer_file', trailerFile)
+        body = fd
+      } else {
+        body = payload
+      }
       await api(editing ? `/admin/movies/${id}` : '/admin/movies', {
-        method: editing ? 'PATCH' : 'POST',
-        body: {
-          ...form,
-          duration: Number(form.duration),
-          price_standard: parseVndInput(form.price_standard),
-          theaters: form.theater_ids,
-        },
+        method: 'POST',
+        body,
       })
       navigate('/admin/movies')
     } catch (err) {
@@ -149,11 +169,55 @@ export default function AdminMovieForm({ id }) {
 
               <div className="form-section">
                 <h2 className="form-section-title">Nội dung & truyền thông</h2>
-                <Field id="movie-trailer" label="Trailer URL">
-                  <input className="input" id="movie-trailer" type="url" value={form.trailer_url || ''} onChange={update('trailer_url')} placeholder="https://www.youtube.com/watch?v=…" />
+                <Field id="movie-trailer" label="Trailer (URL hoặc upload)">
+                  <input className="input" id="movie-trailer" type="url" value={form.trailer_url || ''} onChange={(e) => { setTrailerFile(null); update('trailer_url')(e) }} placeholder="https://www.youtube.com/watch?v=…" />
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="btn btn-sm btn-outline" style={{ cursor: 'pointer' }}>
+                      Chọn video từ thiết bị
+                      <input type="file" accept="video/mp4,video/webm" style={{ display: 'none' }} onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        setTrailerFile(file)
+                        setForm((f) => ({ ...f, trailer_url: '' }))
+                        e.target.value = ''
+                      }} />
+                    </label>
+                    {trailerFile && <span className="small muted">{trailerFile.name} ({Math.round(trailerFile.size / 1024 / 1024)}MB)</span>}
+                    {trailerFile && <button type="button" className="mini-btn danger" onClick={() => setTrailerFile(null)}>Xóa video</button>}
+                  </div>
+                  {trailerFile && (
+                    <video src={URL.createObjectURL(trailerFile)} controls style={{ width: '100%', marginTop: 8, borderRadius: 8 }} />
+                  )}
+                  {!trailerFile && form.trailer_url && form.trailer_url.startsWith('/') && (
+                    <video src={form.trailer_url} controls style={{ width: '100%', marginTop: 8, borderRadius: 8 }} />
+                  )}
                 </Field>
-                <Field id="movie-poster" label="Poster URL">
-                  <input className="input" id="movie-poster" value={form.poster || ''} onChange={update('poster')} placeholder="Đường dẫn ảnh poster (không bắt buộc)" />
+                <Field id="movie-poster" label="Poster (URL hoặc upload)">
+                  <input className="input" id="movie-poster" value={form.poster || ''} onChange={(e) => { setPosterFile(null); setPosterPreview(''); update('poster')(e) }} placeholder="Đường dẫn ảnh poster (không bắt buộc)" />
+                  <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label className="btn btn-sm btn-outline" style={{ cursor: 'pointer' }}>
+                      Chọn ảnh từ thiết bị
+                      <input type="file" accept="image/jpeg,image/png,image/webp" style={{ display: 'none' }} onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        setPosterFile(file)
+                        setPosterPreview(URL.createObjectURL(file))
+                        setForm((f) => ({ ...f, poster: '' }))
+                        e.target.value = ''
+                      }} />
+                    </label>
+                    {posterFile && <span className="small muted">{posterFile.name}</span>}
+                    {posterFile && <button type="button" className="mini-btn danger" onClick={() => { setPosterFile(null); setPosterPreview('') }}>Xóa ảnh</button>}
+                  </div>
+                  <div style={{ width: 120, aspectRatio: '2 / 3', marginTop: 8, borderRadius: 8, overflow: 'hidden', border: '1px solid rgba(148,163,184,.2)' }}>
+                    {posterPreview ? (
+                      <img src={posterPreview} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    ) : form.poster ? (
+                      <img src={form.poster} alt="preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                    ) : (
+                      <div style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center' }} className="muted small">Chưa có poster</div>
+                    )}
+                  </div>
                 </Field>
                 <Field id="movie-desc" label="Mô tả nội dung">
                   <textarea className="input" id="movie-desc" rows={5} value={form.description || ''} onChange={update('description')} />

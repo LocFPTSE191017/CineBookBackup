@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
+import MoviePoster from './MoviePoster'
 import { Link } from '../lib/router'
-import { movieStatus, posterClass, shortDate } from '../lib/format'
+import { movieStatus, shortDate } from '../lib/format'
 
 function trailerEmbed(url) {
   if (!url) return ''
@@ -38,8 +39,7 @@ export default function MovieCard({ movie }) {
     <article className="movie-card">
       <div className="poster">
         <Link className="poster-hit" to={`/movies/${movie.id}`} aria-label={`Xem phim ${movie.title}`}>
-          <div className={`poster-art ${posterClass(movie.id)}`} />
-          <div className="poster-initial">{movie.title?.slice(0, 2).toUpperCase()}</div>
+          <MoviePoster src={movie.poster} title={movie.title} />
           {movie.rating_avg ? <span className="rating-pill">★ {movie.rating_avg}</span> : null}
           {movie.status !== 'now_showing' ? (
             <span className={`badge ${status.className}`} style={{ position: 'absolute', top: 10, right: 10, background: 'rgba(15,15,35,.85)' }}>

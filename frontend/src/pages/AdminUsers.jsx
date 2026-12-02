@@ -89,6 +89,21 @@ export default function AdminUsers() {
     }
   }
 
+  const deleteUser = async (row) => {
+    if (!window.confirm(`Xoá người dùng "${row.name}"? Hành động này không thể hoàn tác.`)) return
+    setPendingId(row.id)
+    setBanner({ type: 'success', message: '' })
+    try {
+      await api(`/admin/users/${row.id}`, { method: 'DELETE' })
+      setBanner({ type: 'success', message: `Đã xoá ${row.name}.` })
+      await load()
+    } catch (error) {
+      setBanner({ type: 'danger', message: error.message })
+    } finally {
+      setPendingId(null)
+    }
+  }
+
   const isSelf = (row) => row.id === currentAdmin?.id
 
   return (
@@ -312,6 +327,14 @@ export default function AdminUsers() {
                         onClick={() => patchUser(row.id, { status: row.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' })}
                       >
                         {row.status === 'ACTIVE' ? 'Khoá' : 'Mở khoá'}
+                      </button>
+                      <button
+                        className="mini-btn danger"
+                        type="button"
+                        disabled={pendingId === row.id || isSelf(row)}
+                        onClick={() => deleteUser(row)}
+                      >
+                        Xoá
                       </button>
                     </div>
                   </td>

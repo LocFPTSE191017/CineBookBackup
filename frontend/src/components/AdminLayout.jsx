@@ -8,6 +8,8 @@ const LINKS = [
     section: 'Quản lý',
     items: [
       { key: 'movies', label: '🎬 Phim', to: '/admin/movies' },
+      { key: 'now-showing', label: '🕒 Suất chiếu', to: '/admin/now-showing' },
+      { key: 'tickets', label: '🎫 Vé', to: '/admin/tickets' },
       { key: 'cinemas', label: '🏢 Rạp & phòng chiếu', to: '/admin/cinemas' },
       { key: 'pricing', label: '💲 Quy tắc', to: '/admin/pricing' },
       { key: 'reviews', label: '⭐ Đánh giá', to: '/admin/reviews' },

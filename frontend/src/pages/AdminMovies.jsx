@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import AdminLayout from '../components/AdminLayout'
 import { Alert } from '../components/Field'
 import { api } from '../lib/api'
+import AdminTmdb from './AdminTmdb'
+import MoviePoster from '../components/MoviePoster'
 import { fullDate, posterClass, shortDate } from '../lib/format'
 import { Link } from '../lib/router'
 
@@ -9,6 +11,7 @@ export default function AdminMovies() {
   const [data, setData] = useState(null)
   const [filters, setFilters] = useState({ q: '', status: '', genre: '' })
   const [message, setMessage] = useState({ type: 'success', text: '' })
+  const [view, setView] = useState('local')
 
   const load = () => {
     const params = new URLSearchParams()
@@ -37,6 +40,14 @@ export default function AdminMovies() {
     }
   }
 
+  if (view === 'tmdb') {
+    return (
+      <AdminLayout active="movies">
+        <AdminTmdb embedded />
+      </AdminLayout>
+    )
+  }
+
   return (
     <AdminLayout active="movies">
       <div className="section-head" style={{ marginBottom: 16 }}>
@@ -47,6 +58,11 @@ export default function AdminMovies() {
           </p>
         </div>
         <Link className="btn btn-sm btn-accent" to="/admin/movies/new">+ Thêm phim</Link>
+      </div>
+
+      <div className="tabs" style={{ marginBottom: 16 }}>
+        <button className={`tab ${view === 'local' ? 'active' : ''}`} type="button" onClick={() => setView('local')}>Phim nội bộ</button>
+        <button className={`tab ${view === 'tmdb' ? 'active' : ''}`} type="button" onClick={() => setView('tmdb')}>Đồng bộ TMDB</button>
       </div>
 
       {message.text && <Alert type={message.type}>{message.text}</Alert>}
@@ -84,7 +100,7 @@ export default function AdminMovies() {
                 <tr key={movie.id}>
                   <td>
                     <div className="cell-user">
-                      <div className="mini-poster"><div className={`poster-art ${posterClass(movie.id)}`} /></div>
+                      <div className="mini-poster"><MoviePoster src={movie.poster} title={movie.title} /></div>
                       <div>
                         <strong>{movie.title}</strong>
                         <small>Đạo diễn: {movie.director || '—'} · {movie.age_rating || 'P'}</small>

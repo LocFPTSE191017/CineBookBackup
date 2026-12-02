@@ -4,26 +4,22 @@ import SiteFooter from '../components/SiteFooter'
 import { Alert } from '../components/Field'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { countdownText, fullDate, posterClass, vnd } from '../lib/format'
+import MoviePoster from '../components/MoviePoster'
+import { countdownText, fullDate, vnd } from '../lib/format'
 import { Link, useRouter } from '../lib/router'
 import { savedVouchers } from '../lib/vouchers'
-
-const METHODS = [
-  { value: 'card', title: 'Thẻ ATM / Visa / Mastercard', note: 'Thanh toán qua cổng mô phỏng' },
-  { value: 'wallet', title: 'Ví điện tử', note: 'Momo, ZaloPay, VNPay' },
-  { value: 'counter', title: 'Trả sau tại quầy', note: 'Giữ ghế 30 phút, thanh toán trước giờ chiếu' },
-]
 
 export default function Checkout({ code }) {
   const { user } = useAuth()
   const { navigate } = useRouter()
   const [booking, setBooking] = useState(null)
-  const [method, setMethod] = useState('card')
+  const [payment, setPayment] = useState(null)
   const [promo, setPromo] = useState('')
   const [applied, setApplied] = useState(null)
   const [error, setError] = useState('')
   const [promoError, setPromoError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [left, setLeft] = useState('')
   const [saved] = useState(() => savedVouchers())
 
@@ -47,7 +43,44 @@ export default function Checkout({ code }) {
     return () => clearInterval(timer)
   }, [booking])
 
-  if (error) {
+  // SePay: tự động gửi form ẩn sau khi tạo thanh toán.
+  useEffect(() => {
+    if (!payment?.form_fields || !payment?.checkout_url) return
+    const form = document.getElementById('sepay-checkout-form')
+    if (form) {
+      const timer = setTimeout(() => form.submit(), 300)
+      return () => clearTimeout(timer)
+    }
+  }, [payment])
+
+  // Chờ webhook xác nhận: poll trạng thái đơn.
+  useEffect(() => {
+    if (!payment || booking?.status !== 'pending') return
+
+    let cancelled = false
+    const timer = setInterval(async () => {
+      try {
+        const data = await api(`/bookings/${code}/payment-status`)
+        if (cancelled) return
+        if (data.booking_status === 'paid') {
+          clearInterval(timer)
+          navigate(`/tickets/${code}`)
+        } else if (['cancelled', 'expired'].includes(data.booking_status)) {
+          clearInterval(timer)
+          setError('Đơn đặt vé đã hết hạn giữ ghế. Vui lòng chọn ghế lại.')
+        }
+      } catch {
+        // bỏ qua lỗi tạm thời, lần poll sau thử lại
+      }
+    }, 4000)
+
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [payment, booking, code, navigate])
+
+  if (error && !booking) {
     return (
       <>
         <Nav />
@@ -75,37 +108,72 @@ export default function Checkout({ code }) {
   const baseAmount = Number.isFinite(booking.base_amount) ? booking.base_amount : subtotal
   const surcharge = Number.isFinite(booking.surcharge_amount) ? booking.surcharge_amount : Math.max(0, subtotal - baseAmount)
   const discount = applied?.discount || 0
-  const total = Math.max(0, subtotal - discount)
+  const previewTotal = Math.max(0, subtotal - discount)
+  const total = payment?.amount ?? previewTotal
 
   const applyPromo = async (codeArg) => {
-    const code = String(codeArg ?? promo).trim().toUpperCase()
+    const value = String(codeArg ?? promo).trim().toUpperCase()
     setPromoError('')
     try {
       const data = await api('/promotions/validate', {
         method: 'POST',
-        body: { code, showtime_id: booking.showtime_id, subtotal },
+        body: { code: value, showtime_id: booking.showtime_id, subtotal },
       })
-      setApplied({ code, discount: data.discount, message: data.message })
+      setApplied({ code: value, discount: data.discount, message: data.message })
     } catch (err) {
       setApplied(null)
       setPromoError(err.message)
     }
   }
 
-  const useSavedVoucher = (code) => {
-    setPromo(code)
-    applyPromo(code)
+  const useSavedVoucher = (value) => {
+    setPromo(value)
+    applyPromo(value)
   }
 
-  const pay = async () => {
+  const createPayment = async () => {
     setBusy(true)
     setError('')
     try {
-      await api(`/bookings/${code}/pay`, {
+      const data = await api(`/bookings/${code}/payment-link`, {
         method: 'POST',
-        body: { method, promo_code: applied?.code || '' },
+        body: { promo_code: applied?.code || '' },
       })
-      navigate(`/tickets/${code}`)
+      setPayment(data.payment)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const checkPayment = async () => {
+    setChecking(true)
+    setError('')
+    try {
+      const data = await api(`/bookings/${code}/payment-status`)
+      if (data.booking_status === 'paid') {
+        navigate(`/tickets/${code}`)
+        return
+      }
+      if (data.payment?.payment_status === 'pending') {
+        setError('Chưa nhận được chuyển khoản. Hệ thống tự kiểm tra mỗi 4 giây, bạn có thể chờ thêm.')
+      } else {
+        setError('Giao dịch chưa hoàn tất. Vui lòng tạo lại mã QR nếu cần.')
+      }
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  const cancelPayment = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await api(`/bookings/${code}/payment-cancel`, { method: 'POST' })
+      navigate('/my-tickets')
     } catch (err) {
       setError(err.message)
       setBusy(false)
@@ -154,20 +222,58 @@ export default function Checkout({ code }) {
                 </div>
 
                 <div className="panel" style={{ marginBottom: 16 }}>
-                  <h2 className="panel-title">Phương thức thanh toán</h2>
-                  {METHODS.map((item) => (
-                    <label className={`pay-option ${method === item.value ? 'is-active' : ''}`} key={item.value}>
-                      <input type="radio" name="payment" value={item.value} checked={method === item.value} onChange={() => setMethod(item.value)} />
-                      <span>
-                        <strong>{item.title}</strong>
-                        <span className="small muted" style={{ display: 'block' }}>{item.note}</span>
-                      </span>
-                    </label>
-                  ))}
-                  <p className="hint">
-                    <span aria-hidden="true">🔒</span>
-                    Đây là thanh toán mô phỏng cho đồ án. Hệ thống không lưu thông tin thẻ.
-                  </p>
+                  <h2 className="panel-title">Chuyển khoản ngân hàng (VietQR)</h2>
+
+                  {!payment && (
+                    <>
+                      <p className="small muted" style={{ marginTop: 0 }}>
+                        Hệ thống tạo mã QR riêng cho đơn này. Quét bằng app ngân hàng, số tiền và nội dung
+                        được điền sẵn — vé chỉ được xác nhận sau khi backend kiểm tra thanh toán thành công.
+                      </p>
+                      <p className="hint">
+                        <span aria-hidden="true">🔒</span>
+                        Thanh toán xử lý qua SePay, CineBook không lưu thông tin thẻ hay tài khoản ngân hàng của bạn.
+                      </p>
+                    </>
+                  )}
+
+                  {payment && (
+                    <div>
+                      <div className="pay-option is-active" style={{ cursor: 'default' }}>
+                        <span>
+                          <strong>Thanh toán qua SePay</strong>
+                          <span className="small muted" style={{ display: 'block' }}>
+                            Đơn {booking.booking_code} · Mã hoá đơn: {payment.invoice_number}
+                          </span>
+                        </span>
+                      </div>
+
+                      <div className="summary-row">
+                        <span>Số tiền</span>
+                        <strong className="accent">{vnd(payment.amount)}</strong>
+                      </div>
+
+                      <p className="hint" style={{ marginTop: 10 }}>
+                        <span aria-hidden="true">⏱</span>
+                        Bạn sẽ được chuyển đến cổng thanh toán SePay. Vé chỉ được xác nhận sau khi hệ thống nhận thanh toán thành công.
+                      </p>
+
+                      <form id="sepay-checkout-form" method="POST" action={payment.checkout_url} style={{ display: 'none' }}>
+                        {Object.entries(payment.form_fields || {}).map(([name, value]) => (
+                          <input key={name} type="hidden" name={name} value={value} />
+                        ))}
+                      </form>
+
+                      <button
+                        className="btn btn-accent btn-block"
+                        type="button"
+                        onClick={() => document.getElementById('sepay-checkout-form')?.submit()}
+                        style={{ marginTop: 12 }}
+                      >
+                        Mở trang thanh toán SePay
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="panel">
@@ -182,7 +288,9 @@ export default function Checkout({ code }) {
                       value={promo}
                       onChange={(event) => setPromo(event.target.value.toUpperCase())}
                     />
-                    <button className="btn btn-outline" type="button" onClick={() => applyPromo()}>Áp dụng</button>
+                    <button className="btn btn-outline" type="button" onClick={() => applyPromo()} disabled={busy}>
+                      Áp dụng
+                    </button>
                   </div>
                   {saved.length > 0 && (
                     <div className="voucher-saved">
@@ -203,6 +311,7 @@ export default function Checkout({ code }) {
                   )}
                   {promoError && <p className="small" style={{ color: '#FCA5A5', margin: '10px 0 0' }}>{promoError}</p>}
                   {applied && <p className="small accent" style={{ margin: '10px 0 0' }}>✓ {applied.message}</p>}
+                  {payment && <p className="small muted" style={{ margin: '10px 0 0' }}>Mã QR đã tạo theo số tiền hiện tại. Đổi voucher sẽ cần tạo lại mã.</p>}
                 </div>
               </div>
 
@@ -212,7 +321,7 @@ export default function Checkout({ code }) {
                     <span aria-hidden="true">⏱</span> Giữ ghế còn <strong>{left || '10:00'}</strong>
                   </div>
                   <div className="summary-head">
-                    <div className="summary-poster"><div className={`poster-art ${posterClass(booking.movie_id)}`} /></div>
+                    <div className="summary-poster"><MoviePoster src={null} title={booking.title} /></div>
                     <div>
                       <h4>{booking.title}</h4>
                       <p>{booking.theater_name} · {booking.room_name}</p>
@@ -232,12 +341,25 @@ export default function Checkout({ code }) {
                   </div>
                   <div className="summary-sep" />
                   <div className="summary-total"><span>Cần thanh toán</span><strong>{vnd(total)}</strong></div>
-                  <button className="btn btn-accent btn-block" type="button" onClick={pay} disabled={busy}>
-                    {busy ? 'Đang xử lý…' : `Thanh toán ${vnd(total)}`}
-                  </button>
+
+                  {!payment ? (
+                    <button className="btn btn-accent btn-block" type="button" onClick={createPayment} disabled={busy}>
+                      {busy ? 'Đang tạo mã QR…' : `Tạo mã QR ${vnd(previewTotal)}`}
+                    </button>
+                  ) : (
+                    <>
+                      <button className="btn btn-accent btn-block" type="button" onClick={checkPayment} disabled={checking}>
+                        {checking ? 'Đang kiểm tra…' : 'Tôi đã chuyển khoản'}
+                      </button>
+                      <button className="btn btn-outline btn-block" type="button" onClick={cancelPayment} disabled={busy} style={{ marginTop: 8 }}>
+                        Huỷ và trả ghế
+                      </button>
+                    </>
+                  )}
+
                   <p className="hint" style={{ marginTop: 10 }}>
                     <span aria-hidden="true">ⓘ</span>
-                    Sau khi thanh toán thành công, e-ticket sẽ hiển thị ngay và được lưu trong “Vé của tôi”.
+                    Vé được xác nhận ngay khi hệ thống nhận được thanh toán hợp lệ và sẽ gửi email e-ticket.
                   </p>
                 </div>
               </aside>
